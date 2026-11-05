@@ -39,7 +39,7 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 
-$ServerHost = "root@62.238.102.84"
+$ServerHost = "root@62.83.83.19"
 
 $RemoteJarPath = "/opt/studygrow/target/TestProject-0.0.1-SNAPSHOT.jar"
 
