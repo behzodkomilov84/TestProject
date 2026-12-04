@@ -77,7 +77,9 @@ const TEXTBOOK_BY_COURSE = {
     16: "/docs/kimyo_11_uzb.pdf",
     // Biologiya kurslari (2026-11-29): 17 = 5-sinf biologiya (Pratov va b., 2020).
     // Keyingi sinflar qo'shilganda shu yerga bittadan qator qo'shiladi.
-    17: "/docs/biologiya_5_uzb.pdf"
+    17: "/docs/biologiya_5_uzb.pdf",
+    // 18 = 9-sinf biologiya (Zikiryayev va b., 2019, "Sitologiya va genetika asoslari").
+    18: "/docs/biologiya_9_uzb.pdf"
 };
 const PERIODIC_TABLE_COURSE_IDS = [11, 2, 13, 14, 15, 16];
 
