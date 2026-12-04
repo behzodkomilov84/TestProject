@@ -69,18 +69,21 @@ document.addEventListener("DOMContentLoaded", () => {
 // bu tugmalar o'rinsiz bo'lardi, shu sabab kurs ID'iga qarab shartli
 // ko'rsatiladi. Kelajakda 9–11-sinf kimyo kurslari qo'shilganda shu
 // xaritaga bittadan qator qo'shish yetarli.
-const CHEMISTRY_TEXTBOOK_BY_COURSE = {
+const TEXTBOOK_BY_COURSE = {
     11: "/docs/kimyo_7_uzb.pdf",
     13: "/docs/kimyo_8_uzb.pdf",
     14: "/docs/kimyo_9_uzb.pdf",
     15: "/docs/kimyo_10_uzb.pdf",
-    16: "/docs/kimyo_11_uzb.pdf"
+    16: "/docs/kimyo_11_uzb.pdf",
+    // Biologiya kurslari (2026-11-29): 17 = 5-sinf biologiya (Pratov va b., 2020).
+    // Keyingi sinflar qo'shilganda shu yerga bittadan qator qo'shiladi.
+    17: "/docs/biologiya_5_uzb.pdf"
 };
 const PERIODIC_TABLE_COURSE_IDS = [11, 2, 13, 14, 15, 16];
 
 function toggleChemistryTools() {
     const courseId = Number(COURSE_ID);
-    const textbookUrl = CHEMISTRY_TEXTBOOK_BY_COURSE[courseId];
+    const textbookUrl = TEXTBOOK_BY_COURSE[courseId];
     const textbookBtn = document.getElementById("chemistryTextbookBtn");
     textbookBtn.classList.toggle("hidden", !textbookUrl);
     if (textbookUrl) textbookBtn.href = textbookUrl;
