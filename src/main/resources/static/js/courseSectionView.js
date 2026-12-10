@@ -82,7 +82,11 @@ const TEXTBOOK_BY_COURSE = {
     18: "/docs/biologiya_9_uzb.pdf",
     // 19 = 10-sinf biologiya, 20 = 11-sinf biologiya (Sharq nashriyoti, 2017/2018).
     19: "/docs/biologiya_10_uzb.pdf",
-    20: "/docs/biologiya_11_uzb.pdf"
+    20: "/docs/biologiya_11_uzb.pdf",
+    // 21 = 6-sinf biologiya ("Tabiiy fanlar 6"ning biologiya boblari), 22 = 8-sinf, 23 = 7-sinf (skaner PDF'lar).
+    21: "/docs/biologiya_6_uzb.pdf",
+    22: "/docs/biologiya_8_uzb.pdf",
+    23: "/docs/biologiya_7_uzb.pdf"
 };
 const PERIODIC_TABLE_COURSE_IDS = [11, 2, 13, 14, 15, 16];
 
