@@ -79,7 +79,10 @@ const TEXTBOOK_BY_COURSE = {
     // Keyingi sinflar qo'shilganda shu yerga bittadan qator qo'shiladi.
     17: "/docs/biologiya_5_uzb.pdf",
     // 18 = 9-sinf biologiya (Zikiryayev va b., 2019, "Sitologiya va genetika asoslari").
-    18: "/docs/biologiya_9_uzb.pdf"
+    18: "/docs/biologiya_9_uzb.pdf",
+    // 19 = 10-sinf biologiya, 20 = 11-sinf biologiya (Sharq nashriyoti, 2017/2018).
+    19: "/docs/biologiya_10_uzb.pdf",
+    20: "/docs/biologiya_11_uzb.pdf"
 };
 const PERIODIC_TABLE_COURSE_IDS = [11, 2, 13, 14, 15, 16];
 
