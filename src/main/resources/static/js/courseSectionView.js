@@ -86,7 +86,11 @@ const TEXTBOOK_BY_COURSE = {
     // 21 = 6-sinf biologiya ("Tabiiy fanlar 6"ning biologiya boblari), 22 = 8-sinf, 23 = 7-sinf (skaner PDF'lar).
     21: "/docs/biologiya_6_uzb.pdf",
     22: "/docs/biologiya_8_uzb.pdf",
-    23: "/docs/biologiya_7_uzb.pdf"
+    23: "/docs/biologiya_7_uzb.pdf",
+    // Matematika (2026-12-11): 24 = 5-sinf (Aha! Matematika, 1- va 2-qism bitta PDFga birlashtirilgan),
+    // 25 = 6-sinf (Aha! Matematika, I qism; II qism qo'shilganda PDF yangilanadi).
+    24: "/docs/matematika_5_uzb.pdf",
+    25: "/docs/matematika_6_uzb.pdf"
 };
 const PERIODIC_TABLE_COURSE_IDS = [11, 2, 13, 14, 15, 16];
 
