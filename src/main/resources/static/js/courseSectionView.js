@@ -203,6 +203,25 @@ function ensureInstagramEmbedProcessed() {
     document.body.appendChild(script);
 }
 
+// Matematika darslaridagi formulalarni KaTeX bilan chizadi: \( ... \) — qator
+// ichida, \[ ... \] — alohida satrda. "$" ataylab ishlatilmaydi (pul miqdorlari
+// bilan adashmasligi uchun). Kutubxona yuklanmagan yoki xato bo'lsa — dars matni
+// o'zgarishsiz qoladi (formulalar xom ko'rinishda).
+function renderMathFormulas(container) {
+    if (typeof renderMathInElement !== "function") return;
+    try {
+        renderMathInElement(container, {
+            delimiters: [
+                {left: "\\[", right: "\\]", display: true},
+                {left: "\\(", right: "\\)", display: false}
+            ],
+            throwOnError: false
+        });
+    } catch (e) {
+        console.warn("KaTeX render xatosi:", e);
+    }
+}
+
 function renderSection(data) {
     sectionData = data;
 
@@ -233,6 +252,7 @@ function renderSection(data) {
         setupVideoCompletionTracking(data);
     }
 
+    renderMathFormulas(content);
     ensureInstagramEmbedProcessed();
     renderTopicTestLink(data);
     updatePrevButton(data);

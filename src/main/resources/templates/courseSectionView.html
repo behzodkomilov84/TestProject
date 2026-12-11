@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="/css/courses.css">
     <link rel="stylesheet" href="/css/topic-explanation-search.css">
     <link rel="stylesheet" href="/css/periodicTable.css">
+    <!-- KaTeX — matematika darslaridagi formulalar (\( ... \) va \[ ... \]) uchun -->
+    <link rel="stylesheet" href="/vendor/katex/katex.min.css">
 
     <script th:inline="javascript">
         const COURSE_ID = /*[[${courseId}]]*/ 0;
@@ -17,6 +19,8 @@
     </script>
     <!-- YouTube IFrame Player API — video oxirigacha ko'rilganini aniqlash uchun -->
     <script src="https://www.youtube.com/iframe_api"></script>
+    <script src="/vendor/katex/katex.min.js" defer></script>
+    <script src="/vendor/katex/auto-render.min.js" defer></script>
     <script src="/js/periodicTable.js" defer></script>
     <script src="/js/courseSectionView.js" defer></script>
     <script src="/js/navbar.js" defer></script>
