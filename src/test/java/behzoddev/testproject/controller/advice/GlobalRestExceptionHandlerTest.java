@@ -2,6 +2,10 @@ package behzoddev.testproject.controller.advice;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +13,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
@@ -102,5 +108,49 @@ class GlobalRestExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().get("error")).isEqualTo("❌noto'g'ri");
+    }
+
+    // Sentry (2026-12-05..12): biznes-validatsiya xatolari ERROR emas —
+    // lekin frontend kutgan 400 va aynan shu xabar saqlanadi.
+    @Test
+    void handleIllegalArgument_returnsBadRequestWithSameMessage() {
+        ResponseEntity<Map<String, String>> response =
+                handler.handleIllegalArgument(new IllegalArgumentException("❌ Bu fanda hali 5 ta mavzu bor — avval ularni o'chiring."));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().get("error")).isEqualTo("❌ Bu fanda hali 5 ta mavzu bor — avval ularni o'chiring.");
+    }
+
+    // Sentry (2026-12-05..12): noto'g'ri metod 400 emas, 405 + Allow.
+    @Test
+    void handleMethodNotSupported_returns405WithAllowHeader() {
+        HttpRequestMethodNotSupportedException ex =
+                new HttpRequestMethodNotSupportedException("POST", List.of("GET"));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/some/page");
+
+        ResponseEntity<Map<String, String>> response = handler.handleMethodNotSupported(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(response.getHeaders().getFirst(HttpHeaders.ALLOW)).contains("GET");
+    }
+
+    @Test
+    void handleResponseWriteFailure_brokenPipe_returnsNothing() {
+        HttpMessageNotWritableException ex = new HttpMessageNotWritableException(
+                "Could not write JSON: ServletOutputStream failed to write: java.io.IOException: Broken pipe",
+                new IOException("ServletOutputStream failed to write", new IOException("Broken pipe")));
+
+        assertThat(handler.handleResponseWriteFailure(ex)).isNull();
+    }
+
+    @Test
+    void handleResponseWriteFailure_realSerializationError_stillReported() {
+        HttpMessageNotWritableException ex = new HttpMessageNotWritableException(
+                "Could not write JSON: infinite recursion", new IOException("Infinite recursion"));
+
+        ResponseEntity<Map<String, String>> response = handler.handleResponseWriteFailure(ex);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }
