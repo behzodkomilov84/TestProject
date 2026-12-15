@@ -135,6 +135,7 @@ class GlobalRestExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
         assertThat(response.getHeaders().getFirst(HttpHeaders.ALLOW)).contains("GET");
+        assertThat(MDC.get(GlobalRestExceptionHandler.MDC_REQUEST_PATH)).isNull();
     }
 
     @Test

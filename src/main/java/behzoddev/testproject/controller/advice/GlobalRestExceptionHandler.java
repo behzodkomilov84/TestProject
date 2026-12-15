@@ -140,14 +140,25 @@ public class GlobalRestExceptionHandler {
 
     // Noto'g'ri HTTP metod (masalan GET'ga mo'ljallangan manzilga POST) —
     // to'g'ri javob 405 (Allow sarlavhasi bilan), 400 emas. Bunday so'rovlarni
-    // ko'pincha botlar/skanerlar yuboradi, shuning uchun WARN darajasida,
-    // qaysi manzilga kelgani bilan yoziladi. HAQIQIY TOPILGAN MUAMMO
+    // ko'pincha botlar/skanerlar yuboradi, shuning uchun odatda WARN
+    // darajasida, qaysi manzilga kelgani bilan yoziladi (hozircha
+    // vaqtincha ERROR — pastdagi REPORT_METHOD_NOT_ALLOWED_TO_SENTRY).
+    // HAQIQIY TOPILGAN MUAMMO
     // (Sentry, 2026-12-05..12): bu bitta muammo 24 hodisaning 13 tasi edi.
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Map<String, String>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
                                                                         HttpServletRequest request) {
-        log.warn("Qo'llab-quvvatlanmaydigan HTTP metod: {} {}", ex.getMethod(),
-                request != null ? request.getRequestURI() : "?");
+        String path = request != null ? request.getRequestURI() : "?";
+        if (REPORT_METHOD_NOT_ALLOWED_TO_SENTRY) {
+            // VAQTINCHALIK (2026-12-15): JAVA-18 qaysi manzilga POST
+            // kelayotganini Sentry'da ko'rish uchun ERROR (Sentry'ga) +
+            // request_method/request_path teglari. Manzil topilgach
+            // REPORT_METHOD_NOT_ALLOWED_TO_SENTRY = false qilinsin.
+            withRequestMdc(request, () ->
+                    log.error("Qo'llab-quvvatlanmaydigan HTTP metod: {} {}", ex.getMethod(), path));
+        } else {
+            log.warn("Qo'llab-quvvatlanmaydigan HTTP metod: {} {}", ex.getMethod(), path);
+        }
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .headers(ex.getHeaders())
                 .body(Map.of("error", String.valueOf(ex.getMessage())));
@@ -204,26 +215,36 @@ public class GlobalRestExceptionHandler {
         // (logback-spring.xml, contextTag). Ilgari Sentry'da xato qaysi
         // manzilda chiqqani umuman ko'rinmasdi (masalan JAVA-18).
         HttpServletRequest request = currentRequest();
-        if (request != null) {
-            MDC.put(MDC_REQUEST_METHOD, request.getMethod());
-            MDC.put(MDC_REQUEST_PATH, request.getRequestURI());
-        }
-        try {
+        withRequestMdc(request, () -> {
             if (request != null) {
                 log.error("So'rovni bajarishda xatolik ({} {}): {}", request.getMethod(), request.getRequestURI(),
                         ex.getMessage(), ex);
             } else {
                 log.error("So'rovni bajarishda xatolik: {}", ex.getMessage(), ex);
             }
-        } finally {
-            MDC.remove(MDC_REQUEST_METHOD);
-            MDC.remove(MDC_REQUEST_PATH);
-        }
+        });
         return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(ex.getMessage())));
     }
 
     static final String MDC_REQUEST_METHOD = "request_method";
     static final String MDC_REQUEST_PATH = "request_path";
+
+    // VAQTINCHALIK: true — noto'g'ri HTTP metod (405) Sentry'ga ERROR bo'lib
+    // boradi (JAVA-18 manzilini topish uchun). Keyin false qilinsin.
+    static final boolean REPORT_METHOD_NOT_ALLOWED_TO_SENTRY = true;
+
+    private static void withRequestMdc(HttpServletRequest request, Runnable logCall) {
+        if (request != null) {
+            MDC.put(MDC_REQUEST_METHOD, request.getMethod());
+            MDC.put(MDC_REQUEST_PATH, request.getRequestURI());
+        }
+        try {
+            logCall.run();
+        } finally {
+            MDC.remove(MDC_REQUEST_METHOD);
+            MDC.remove(MDC_REQUEST_PATH);
+        }
+    }
 
     private static HttpServletRequest currentRequest() {
         RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
