@@ -21,6 +21,11 @@
         <options>
             <dsn>${sentryDsn}</dsn>
             <environment>${sentryEnvironment}</environment>
+            <!-- GlobalRestExceptionHandler MDC'ga qo'yadigan so'rov metodi va
+                 manzili Sentry'da teg sifatida ko'rinadi (qaysi manzilda
+                 xato chiqqanini topish uchun). -->
+            <contextTag>request_method</contextTag>
+            <contextTag>request_path</contextTag>
         </options>
         <!-- ERROR va undan yuqori — Sentry'da alohida hodisa (event) sifatida. -->
         <minimumEventLevel>ERROR</minimumEventLevel>

@@ -6,6 +6,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.slf4j.MDC;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -152,5 +155,24 @@ class GlobalRestExceptionHandlerTest {
 
         assertThat(response).isNotNull();
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    // So'rov manzili Sentry tegi uchun MDC'ga qo'yiladi va log'dan keyin
+    // tozalanadi (boshqa so'rovlarga "oqib" o'tmasligi kerak).
+    @Test
+    void handleAnyException_withRequest_stillReturns400AndCleansMdc() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/courses/5");
+        request.setQueryString("token=secret");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            ResponseEntity<Map<String, String>> response =
+                    handler.handleAnyException(new IllegalStateException("kutilmagan"));
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(MDC.get(GlobalRestExceptionHandler.MDC_REQUEST_PATH)).isNull();
+            assertThat(MDC.get(GlobalRestExceptionHandler.MDC_REQUEST_METHOD)).isNull();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 }

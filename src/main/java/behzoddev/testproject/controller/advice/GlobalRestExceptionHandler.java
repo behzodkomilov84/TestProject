@@ -6,9 +6,13 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.slf4j.MDC;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -194,7 +198,35 @@ public class GlobalRestExceptionHandler {
     // production'da ko'rish mumkin bo'ladi.
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleAnyException(Exception ex) {
-        log.error("So'rovni bajarishda xatolik: {}", ex.getMessage(), ex);
-        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        // So'rov metodi va manzili (query string, header va body'siz) MDC
+        // orqali log'ga qo'shiladi — SentryAppender ularni hodisaga
+        // "request_method"/"request_path" teglari sifatida biriktiradi
+        // (logback-spring.xml, contextTag). Ilgari Sentry'da xato qaysi
+        // manzilda chiqqani umuman ko'rinmasdi (masalan JAVA-18).
+        HttpServletRequest request = currentRequest();
+        if (request != null) {
+            MDC.put(MDC_REQUEST_METHOD, request.getMethod());
+            MDC.put(MDC_REQUEST_PATH, request.getRequestURI());
+        }
+        try {
+            if (request != null) {
+                log.error("So'rovni bajarishda xatolik ({} {}): {}", request.getMethod(), request.getRequestURI(),
+                        ex.getMessage(), ex);
+            } else {
+                log.error("So'rovni bajarishda xatolik: {}", ex.getMessage(), ex);
+            }
+        } finally {
+            MDC.remove(MDC_REQUEST_METHOD);
+            MDC.remove(MDC_REQUEST_PATH);
+        }
+        return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(ex.getMessage())));
+    }
+
+    static final String MDC_REQUEST_METHOD = "request_method";
+    static final String MDC_REQUEST_PATH = "request_path";
+
+    private static HttpServletRequest currentRequest() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        return (attrs instanceof ServletRequestAttributes servletAttrs) ? servletAttrs.getRequest() : null;
     }
 }
