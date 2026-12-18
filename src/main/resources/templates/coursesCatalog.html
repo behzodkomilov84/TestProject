@@ -13,6 +13,7 @@
          ishlatib turardi (config/AppBuildInfo.java'ga qarang). -->
     <link rel="stylesheet" th:href="@{/css/courses.css(v=${T(behzoddev.testproject.config.AppBuildInfo).STARTED_AT})}">
 
+    <script th:src="@{/js/textbooks.js(v=${T(behzoddev.testproject.config.AppBuildInfo).STARTED_AT})}" defer></script>
     <script th:src="@{/js/courses.js(v=${T(behzoddev.testproject.config.AppBuildInfo).STARTED_AT})}" defer></script>
     <script src="/js/navbar.js" defer></script>
 </head>
@@ -96,15 +97,28 @@
     </div>
     </div>
 
-    <!-- Endi Yo'nalish "box"lari (chapter-box uslubi bilan bir xil —
-         courses.js#renderFieldBox), har biri ICHIDA o'zining kurslari
-         (.courses-grid). -->
-    <!-- ".group-card-grid" — Yo'nalishlarni ko'p ustunli kartochka
-         panjarasida ko'rsatadi (foydalanuvchi so'rovi, 2026-09-12:
-         "йўналишларини ҳам карточка кўринишига келтир"), courseDetail.html
-         #sectionsList'dagi bilan bir xil (courses.css, umumiy). -->
-    <div id="coursesGrid" class="sections-list group-card-grid">
-        <div class="courses-empty">Yuklanmoqda...</div>
+    <!-- IKKI PANELLI KATALOG (foydalanuvchi so'rovi, 2026-12-19): chapda
+         Yo'nalishlar + kurslar ro'yxati (#coursesGrid), o'ngda tanlangan
+         kursning katta kartochkasi (#courseDetailPane) — courses.js. -->
+    <div class="catalog-split">
+        <div class="catalog-left">
+            <!-- Qidiruv + sinf filtri (foydalanuvchi so'rovi, 2026-12-19) —
+                 courses.js#onCatalogSearchInput / setGradeFilter. Sinf
+                 tugmalari kurs nomidagi "N-sinf"dan avtomatik hosil bo'ladi. -->
+            <div class="catalog-filters">
+                <div class="catalog-search">
+                    <span class="catalog-search-icon">🔍</span>
+                    <input id="catalogSearch" type="search" placeholder="Kurs qidirish..." autocomplete="off"
+                           oninput="onCatalogSearchInput(this.value)"
+                           onkeydown="if (event.key === 'Escape') { this.value = ''; onCatalogSearchInput(''); }">
+                </div>
+                <div class="catalog-chips" id="catalogChips"></div>
+            </div>
+            <aside id="coursesGrid" class="catalog-list" aria-label="Kurslar ro'yxati">
+                <div class="courses-empty">Yuklanmoqda...</div>
+            </aside>
+        </div>
+        <section id="courseDetailPane" class="catalog-detail" aria-live="polite"></section>
     </div>
 </div>
 

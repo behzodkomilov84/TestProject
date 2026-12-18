@@ -19,26 +19,9 @@ function updateFilePickerName(input, spanId) {
     if (!span) return;
     span.textContent = (input.files && input.files[0]) ? input.files[0].name : "Fayl tanlanmagan";
 }
-// Qaysi Yo'nalish "box"lari ochiq — courseDetail.js#expandedChapterKeys
-// bilan bir xil g'oya (bir nechtasi bir vaqtda ochiq turishi mumkin).
+// Qaysi Yo'nalishlar ochiq (bir nechtasi bir vaqtda ochiq turishi mumkin).
 const expandedFieldKeys = new Set();
 
-// courseDetail.js#settledChapterKeys/chapterKeyBeingAnimated BILAN AYNAN
-// BIR XIL — HAQIQIY TOPILGAN BUG (foydalanuvchi so'rovi, 2026-09-12:
-// "Klaviatura yorlig'i tooltip'i ... tuzalmabdi") — "settled" klassi
-// ilgari faqat JS orqali (transitionend'dan keyin) o'sha bitta DOM
-// elementiga qo'shilardi, shablonda esa yo'q edi — ro'yxat boshqa sabab
-// bilan qayta chizilganda (masalan boshqa Yo'nalishni ochish/yopish)
-// allaqachon ochiq Yo'nalish ham YANGI (settled'siz) elementga aylanib,
-// "⌨️" popover'i yana kesilib qolardi.
-const settledFieldKeys = new Set();
-let fieldKeyBeingAnimated = null;
-
-// courseDetail.js#closedChapterActionKeys BILAN BIR XIL — "⋯" amallar
-// menyusi endi DEFAULT holatda OCHIQ (foydalanuvchi so'rovi, 2026-09-12:
-// "icon defaultda ochiq tursin. istasa yopib qo'yadi"), faqat ANIQ
-// YOPILGAN Yo'nalishlar shu Set'da eslab qolinadi.
-const closedFieldActionKeys = new Set();
 
 // Kurs sahifasidan (courseDetail.html) "← Kurs yo'nalishlari" bosilganda "?focus=<id>"
 // beriladi — shu Kursning Yo'nalish qutisi avtomatik ochiladi va o'sha
@@ -101,6 +84,7 @@ function loadCourses() {
         .then(([courses, fields]) => {
             allCourses = courses;
             allFields = fields;
+            renderCatalogFilters();
             renderGroupedCourses();
         })
         .catch(err => {
@@ -154,225 +138,338 @@ function getSortedFieldGroups() {
     return [...groups.values()].sort((a, b) => a.orderIndex - b.orderIndex);
 }
 
-function renderGroupedCourses() {
-    const grid = document.getElementById("coursesGrid");
+
+// ---- Qidiruv va sinf filtri (foydalanuvchi so'rovi, 2026-12-19) ----
+// searchQuery — normallashtirilgan matn; gradeFilter — sinf raqami yoki null.
+let searchQuery = "";
+let gradeFilter = null;
+
+// Kichik harf, defis/apostrof/bo'shliqlarsiz — "10 sinf" va "10-sinf",
+// "o'quvchi" va "oquvchi" bir xil topilsin.
+function normalizeForSearch(s) {
+    return String(s || "").toLowerCase().replace(/[-\u2010'\u2019`\u02bb\u02bc\s]/g, "");
+}
+
+// Sinf kurs nomidagi "N-sinf"dan olinadi (masalan "10-sinf algebra").
+function courseGrade(c) {
+    const m = /(\d{1,2})\s*-?\s*sinf/i.exec(c.title || "");
+    return m ? Number(m[1]) : null;
+}
+
+function isFiltering() {
+    return searchQuery !== "" || gradeFilter != null;
+}
+
+function courseMatchesFilter(c) {
+    if (gradeFilter != null && courseGrade(c) !== gradeFilter) return false;
+    if (searchQuery === "") return true;
+    const hay = normalizeForSearch(`${c.title} ${c.fieldName || ""} ${c.authorName || ""} ${c.description || ""}`);
+    return hay.includes(searchQuery);
+}
+
+// Ko'rinib turgan Yo'nalish/kurslar — filtr yoqilgan bo'lsa faqat mos
+// kelganlar. Klaviatura navigatsiyasi ham shu ro'yxatdan foydalanadi.
+// (Tartibni o'zgartirish — moveCourse/moveField — TO'LIQ ro'yxat bilan
+// ishlaydi, shu sabab filtr paytida ⬆⬇ tugmalari yashiriladi.)
+function getVisibleGroups() {
     const groups = getSortedFieldGroups();
+    if (!isFiltering()) return groups;
+    return groups
+        .map(g => ({ ...g, items: g.items.filter(courseMatchesFilter) }))
+        .filter(g => g.items.length > 0);
+}
+
+function renderCatalogFilters() {
+    const box = document.getElementById("catalogChips");
+    if (!box) return;
+    const grades = [...new Set(allCourses.map(courseGrade).filter(g => g != null))].sort((a, b) => a - b);
+    if (grades.length === 0) {
+        box.innerHTML = "";
+        return;
+    }
+    box.innerHTML =
+        `<button class="catalog-chip ${gradeFilter == null ? "active" : ""}" onclick="setGradeFilter(null)">Hammasi</button>` +
+        grades.map(g => `<button class="catalog-chip ${gradeFilter === g ? "active" : ""}" onclick="setGradeFilter(${g})">${g}-sinf</button>`).join("");
+}
+
+function onCatalogSearchInput(value) {
+    searchQuery = normalizeForSearch(value);
+    renderGroupedCourses();
+}
+
+// Faol sinf tugmasini qayta bosish — filtrni o'chiradi.
+function setGradeFilter(grade) {
+    gradeFilter = (grade == null || gradeFilter === grade) ? null : grade;
+    renderCatalogFilters();
+    renderGroupedCourses();
+}
+
+function clearCatalogFilters() {
+    searchQuery = "";
+    gradeFilter = null;
+    const input = document.getElementById("catalogSearch");
+    if (input) input.value = "";
+    renderCatalogFilters();
+    renderGroupedCourses();
+}
+// ========================================================================
+//     IKKI PANELLI KATALOG (foydalanuvchi so'rovi, 2026-12-19:
+//     "ekranni ikkiga bo'lib yonma-yon, chapda kurslarning ro'yxati, uni
+//     tanlasa, o'ng tomonida katta kartochka — darslik")
+// ========================================================================
+// CHAP panel (#coursesGrid) — Yo'nalishlar (yig'iladigan) va ichida ixcham
+// kurs qatorlari. O'NG panel (#courseDetailPane) — tanlangan kursning
+// katta kartochkasi (muqova, tavsif, statistika, "Kursni ochish" va
+// mavjud bo'lsa "📕 Darslik (PDF)"). Kursga o'tish endi qatorni bosganda
+// EMAS — o'ng kartochkadagi tugma (yoki Enter) orqali.
+
+function renderGroupedCourses() {
+    const list = document.getElementById("coursesGrid");
+    const groups = getVisibleGroups();
 
     if (groups.length === 0) {
-        grid.innerHTML = `<div class="courses-empty">Hali Yo'nalishlar yo'q</div>`;
+        list.innerHTML = isFiltering()
+            ? `<div class="courses-empty">Hech narsa topilmadi.<br><button class="catalog-clear-btn" onclick="clearCatalogFilters()">Filtrni tozalash</button></div>`
+            : `<div class="courses-empty">Hali Yo'nalishlar yo'q</div>`;
+        renderCourseDetail();
         return;
     }
 
-    // focusCourseId'ni o'z ichiga olgan guruhni HTML qurishdan OLDIN
-    // ochamiz (science.js#render bilan bir xil g'oya) — aks holda karta
-    // DOM'da bo'lmay, scrollIntoView ishlamay qolardi.
+    // "?focus=<id>" (kurs sahifasidan qaytish yoki to'g'ridan-to'g'ri
+    // havola): o'sha kursning Yo'nalishi ochiladi va kurs tanlanadi.
+    let pulseId = null;
     if (focusCourseId != null) {
         const focusGroup = groups.find(g => g.items.some(c => c.id === focusCourseId));
-        if (focusGroup) expandedFieldKeys.add(focusGroup.key);
+        if (focusGroup) {
+            expandedFieldKeys.add(focusGroup.key);
+            selectedCourseId = focusCourseId;
+            pulseId = focusCourseId;
+        }
+        focusCourseId = null; // faqat BIRINCHI render'da
     }
 
-    const realFieldGroups = groups.filter(g => g.fieldId != null);
-    // courseDetail.js#renderGroupedSections BILAN BIR XIL — foydalanuvchi
-    // so'rovi, 2026-09-12: "ochiq mavzu tepaga render bo'lsin... Mavzuni
-    // yopsa, qaytib joyiga kelib qolsin". FAQAT KO'RSATISH tartibi
-    // o'zgaradi — "realFieldGroups" (⬆⬇ tugmalari uchun) haqiqiy
-    // (o'zgarmagan) tartibdan hisoblanadi.
-    const orderedGroups = [
-        ...groups.filter(g => expandedFieldKeys.has(g.key)),
-        ...groups.filter(g => !expandedFieldKeys.has(g.key))
-    ];
-    grid.innerHTML = orderedGroups.map(g => renderFieldBox(g, realFieldGroups)).join("");
-    equalizeGroupCardHeights("coursesGrid");
+    // ⬆⬇ tugmalari uchun HAQIQIY (filtrlanmagan) tartib kerak.
+    const realFieldGroups = getSortedFieldGroups().filter(g => g.fieldId != null);
+    list.innerHTML = groups.map(g => renderFieldSection(g, realFieldGroups)).join("");
+    renderCourseDetail();
 
-    // courseDetail.js#renderGroupedSections BILAN AYNAN BIR XIL —
-    // HAQIQIY TOPILGAN BUG (foydalanuvchi so'rovi, 2026-09-12: "...
-    // tuzalmabdi"). Hech qanday animatsiya ketmayotgan (aynan HOZIR
-    // toggleFieldBox orqali ochilayotgan bittasidan tashqari), lekin
-    // ALLAQACHON ochiq Yo'nalishlarni darhol "settled" qilamiz — aks
-    // holda ular ham qayta chizilganda "⌨️" popover'i kesilib qolaveradi.
-    orderedGroups.forEach(group => {
-        if (!expandedFieldKeys.has(group.key)) return;
-        if (group.key === fieldKeyBeingAnimated) return;
-        if (settledFieldKeys.has(group.key)) return;
-        settledFieldKeys.add(group.key);
-        const el = document.getElementById(`fieldCollapse-${group.key}`);
-        if (el) el.classList.add("settled");
-    });
-
-    if (focusCourseId != null) {
-        const targetId = focusCourseId;
-        // Faqat BIRINCHI render'da qo'llaniladi — keyingi qayta chizishlarda
-        // (masalan boshqa Yo'nalishni ochish/yopish) foydalanuvchini
-        // qaytadan shu kartaga tashlab yubormaslik uchun.
-        focusCourseId = null;
-
-        selectCourseCard(targetId, { scroll: true });
-        const card = document.getElementById(`course-card-${targetId}`);
-        if (card) {
-            card.classList.add("course-card-focused");
-            setTimeout(() => card.classList.remove("course-card-focused"), 2000);
+    if (pulseId != null) {
+        const row = document.getElementById(`course-card-${pulseId}`);
+        if (row) {
+            row.scrollIntoView({ block: "center" });
+            row.classList.add("catalog-course-row-focused");
+            setTimeout(() => row.classList.remove("catalog-course-row-focused"), 1500);
         }
     }
-    // "?focus=" bo'lmasa — ILGARI BIRINCHI Yo'nalishning birinchi kursi
-    // default tanlanardi (courseDetail.js#selectFirstCardByDefault bilan
-    // bir xil g'oya edi), lekin selectCourseCard() kartani DOM'da
-    // topolmasa (guruh yopiq bo'lsa) O'ZI guruhni ochib yuborar edi —
-    // natijada sahifa YANGI yuklanganda Yo'nalishlar "berk" turishi
-    // kerak bo'lsa ham, birinchisi HAR DOIM ochiq chiqardi (haqiqiy
-    // foydalanuvchi shikoyati, 2026-09-08: "sahifa yangi yuklanganda
-    // berk tursin"). courseDetail.js'da xuddi shu sabab bilan avval
-    // butunlay OLIB TASHLANGAN edi (2026-09-08) — endi bu yerda ham.
 }
 
-// courseDetail.js#equalizeGroupCardHeights BILAN AYNAN BIR XIL — foydalanuvchi
-// so'rovi, 2026-09-12: "height'ini dinamik qil ichidagi tekstlarini
-// sig'adigan qilib. Lekin barcha kartochkalar eni va bo'yi bir xil
-// bo'lsin". CSS Grid faqat BIR QATOR ICHIDAGI kartalarni tenglashtiradi
-// (align-items:stretch), shu sabab BARCHA (necha qatorda bo'lishidan
-// qat'iy nazar) kartalarning eng balandini o'lchab, hammasiga shu
-// balandlik JS orqali qo'llaniladi.
-function equalizeGroupCardHeights(containerId) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    const cards = [...container.querySelectorAll(":scope > .group-card.collapsed")];
-    if (cards.length < 2) return;
-
-    cards.forEach(c => { c.style.height = "auto"; });
-    const maxHeight = Math.max(...cards.map(c => c.offsetHeight));
-    cards.forEach(c => { c.style.height = maxHeight + "px"; });
-}
-
-let fieldCardResizeTimeout = null;
-window.addEventListener("resize", () => {
-    clearTimeout(fieldCardResizeTimeout);
-    fieldCardResizeTimeout = setTimeout(() => equalizeGroupCardHeights("coursesGrid"), 200);
-});
-
-// courseDetail.js#toggleChapterBox BILAN BIR XIL animatsiya mantig'i
-// (foydalanuvchi so'rovi, 2026-09-12: "карточкани босганда, анимацион
-// ҳолатда ичидагиларни очсин") — ".group-card-collapse" CSS klassi
-// (grid-template-rows: 0fr <-> 1fr) ikkala sahifada (bu yerda —
-// Yo'nalishlar, courseDetail.js'da — Mavzular) UMUMIY (courses.css).
+// Yo'nalishni ochish/yopish — oddiy: holatni almashtirib qayta chizadi.
 function toggleFieldBox(key) {
-    const isOpen = expandedFieldKeys.has(key);
-    const collapseEl = document.getElementById(`fieldCollapse-${key}`);
-
-    if (isOpen) {
-        if (collapseEl) {
-            // courseDetail.js#toggleChapterBox BILAN BIR XIL — "settled"
-            // darhol olib tashlanadi (klass HAM, to'plamdan HAM — pastga
-            // qarang) — qayta ochilganda animatsiya yana to'g'ri o'ynashi
-            // uchun.
-            collapseEl.classList.remove("is-open", "settled");
-            settledFieldKeys.delete(key);
-            const onEnd = (e) => {
-                if (e.target !== collapseEl || e.propertyName !== "grid-template-rows") return;
-                collapseEl.removeEventListener("transitionend", onEnd);
-                expandedFieldKeys.delete(key);
-                renderGroupedCourses();
-            };
-            collapseEl.addEventListener("transitionend", onEnd);
-        } else {
-            expandedFieldKeys.delete(key);
-            settledFieldKeys.delete(key);
-            renderGroupedCourses();
-        }
+    if (expandedFieldKeys.has(key)) {
+        expandedFieldKeys.delete(key);
     } else {
         expandedFieldKeys.add(key);
-        // courseDetail.js#toggleChapterBox BILAN BIR XIL — shu Yo'nalishni
-        // renderGroupedCourses()dagi avtomatik-settle mantig'idan ATAYLAB
-        // chetlab o'tadi (haqiqiy, bosqichma-bosqich ochilish animatsiyasi
-        // buzilmasligi uchun).
-        fieldKeyBeingAnimated = key;
-        renderGroupedCourses();
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                const el = document.getElementById(`fieldCollapse-${key}`);
-                if (!el) { fieldKeyBeingAnimated = null; return; }
-                el.classList.add("is-open");
-                // HAQIQIY TOPILGAN BUG (foydalanuvchi so'rovi, 2026-09-12:
-                // "klavish yorliqlari yarmi ko'rinmayapti") — kurs
-                // kartalarining "⌨️" popover'i konteyner chegarasidan
-                // tashqariga chiqsa, animatsiya uchun shart bo'lgan
-                // "overflow:hidden" uni kesib tashlardi. Ochilish
-                // animatsiyasi TUGAGANDAN KEYIN ("settled") cheklov
-                // olib tashlanadi (courses.css). "settledFieldKeys"ga HAM
-                // yoziladi — ro'yxat KEYINROQ qayta chizilsa ham, bu
-                // Yo'nalish "settled" holatini yo'qotmasligi uchun
-                // (HAQIQIY TOPILGAN BUG, 2026-09-12: "tuzalmabdi").
-                let settledAlready = false;
-                const settleNow = () => {
-                    if (settledAlready) return;
-                    settledAlready = true;
-                    el.removeEventListener("transitionend", onOpenEnd);
-                    el.classList.add("settled");
-                    settledFieldKeys.add(key);
-                    fieldKeyBeingAnimated = null;
-                };
-                const onOpenEnd = (e) => {
-                    if (e.target !== el || e.propertyName !== "grid-template-rows") return;
-                    settleNow();
-                };
-                el.addEventListener("transitionend", onOpenEnd);
-                // courseDetail.js#toggleChapterBox BILAN AYNAN BIR XIL
-                // xavfsizlik to'ri — "transitionend" ba'zan (masalan
-                // "kamaytirilgan animatsiya" yoqilgan bo'lsa) hech qachon
-                // otilmasligi mumkin edi.
-                setTimeout(settleNow, 400);
-            });
-        });
     }
+    renderGroupedCourses();
 }
 
-// Kartani "tanlangan" deb belgilaydi — courseDetail.js#selectCard bilan
-// AYNAN bir xil g'oya (foydalanuvchi so'rovi, 2026-09-05: "navigatsiyani
-// kurslarning barcha iyerarxiyasiga qo'sh"). Karta hozir YOPIQ Yo'nalish
-// qutisi ichida bo'lishi mumkin — shu holatda avval o'sha guruhni ochib
-// qayta chizamiz, keyin yana qidiramiz.
-function selectCourseCard(courseId, { scroll = false } = {}) {
+function renderFieldSection(group, realFieldGroups) {
+    // Filtr yoqilganda mos kelgan Yo'nalishlar avtomatik ochiq ko'rsatiladi.
+    const isExpanded = isFiltering() || expandedFieldKeys.has(group.key);
+
+    // Boshqaruv tugmalari — faqat OWNER/ADMIN'ga va faqat HAQIQIY
+    // Yo'nalishlarda (psevdo-guruh "— Yo'nalishsiz kurslar —"da emas);
+    // ✏️/🗑️ esa yana shu Yo'nalishni boshqara olsa (canManage).
+    let toolsHtml = "";
+    if (CAN_CREATE_COURSE && group.fieldId != null) {
+        const canManageField = group.canManage !== false;
+        const pos = realFieldGroups.findIndex(g => g.fieldId === group.fieldId);
+        const showMove = realFieldGroups.length > 1 && !isFiltering();
+        toolsHtml = `
+            <div class="catalog-field-tools" onclick="event.stopPropagation()">
+                <button class="catalog-tool-btn primary" onclick="openCreateCourseForm(${group.fieldId})" title="Bu Yo'nalishga kurs qo'shish">➕</button>
+                ${showMove ? `
+                <button class="catalog-tool-btn" onclick="moveField(${group.fieldId}, -1)" ${pos <= 0 ? "disabled" : ""} title="Yo'nalishni yuqoriga surish">⬆</button>
+                <button class="catalog-tool-btn" onclick="moveField(${group.fieldId}, 1)" ${pos === realFieldGroups.length - 1 ? "disabled" : ""} title="Yo'nalishni pastga surish">⬇</button>` : ""}
+                ${canManageField ? `
+                <button class="catalog-tool-btn" onclick="renameFieldPrompt(${group.fieldId})" title="Yo'nalish nomini tahrirlash">✏️</button>
+                <button class="catalog-tool-btn danger" onclick="deleteFieldPrompt(${group.fieldId}, ${JSON.stringify(group.name).replace(/"/g, "&quot;")})" title="Yo'nalishni o'chirish (faqat bo'sh bo'lsa)">🗑️</button>` : ""}
+            </div>`;
+    }
+
+    let bodyHtml = "";
+    if (isExpanded) {
+        bodyHtml = group.items.length
+            ? `<ul class="catalog-course-list">${group.items.map((c, idx) => renderCourseRow(c, idx, group.items.length, group.fieldId)).join("")}</ul>`
+            : `<div class="catalog-field-empty">Bu Yo'nalishda hali kurs yo'q</div>`;
+    }
+
+    return `
+        <section class="catalog-field ${isExpanded ? "open" : ""}">
+            <div class="catalog-field-head">
+                <button class="catalog-field-toggle" onclick="toggleFieldBox('${group.key}')" aria-expanded="${isExpanded}" title="${isExpanded ? "Yig'ish" : "Ochish"}">
+                    <span class="catalog-chevron">▸</span>
+                    <span class="catalog-field-name">🧭 ${escapeHtml(group.name)}</span>
+                    <span class="catalog-field-count">${group.items.length}</span>
+                </button>
+                ${toolsHtml}
+            </div>
+            ${bodyHtml}
+        </section>
+    `;
+}
+
+// Kurs holati nishoni (qoralama / bepul / obuna bor / obuna kerak) —
+// ham chap qatorda (qisqa), ham o'ng kartochkada (to'liq) ishlatiladi.
+function courseBadgeHtml(c) {
+    if (!c.published) {
+        return `<span class="course-badge draft">Qoralama</span>`;
+    }
+    if (c.free) {
+        return `<span class="course-badge free">🆓 Bepul</span>`;
+    }
+    if (c.subscribed) {
+        return `<span class="course-badge subscribed">✅ Obuna bor</span>`;
+    }
+    // c.price — 1 OYLIK narx (courseDetail.js'dagi bilan bir xil).
+    const priceText = c.price ? ` — 1 oyga ${formatPrice(c.price)} so'm` : "";
+    return `<span class="course-badge locked">🔒 Obuna kerak${priceText}</span>`;
+}
+
+// Chap panelda IXCHAM qator: kichik muqova + nom + qisqa ma'lumot.
+function renderCourseRow(c, idx, total, fieldId) {
+    let moveBtnsHtml = "";
+    if (CAN_CREATE_COURSE && fieldId != null && total > 1 && !isFiltering()) {
+        moveBtnsHtml = `
+            <div class="catalog-row-actions" onclick="event.stopPropagation()">
+                <button class="catalog-tool-btn small" onclick="moveCourse(${c.id}, -1, ${fieldId})" ${idx === 0 ? "disabled" : ""} title="Yuqoriga">⬆</button>
+                <button class="catalog-tool-btn small" onclick="moveCourse(${c.id}, 1, ${fieldId})" ${idx === total - 1 ? "disabled" : ""} title="Pastga">⬇</button>
+            </div>`;
+    }
+
+    const thumb = c.coverImageUrl
+        ? `<img class="catalog-thumb" src="${c.coverImageUrl}" alt="" loading="lazy">`
+        : `<div class="catalog-thumb"></div>`;
+
+    return `
+        <li>
+            <div class="catalog-course-row ${c.id === selectedCourseId ? "selected" : ""}" id="course-card-${c.id}" tabindex="0" role="button"
+                 onclick="selectCourseCard(${c.id}, { showDetail: true })"
+                 onkeydown="onCourseCardKeyDown(event, ${c.id})">
+                ${thumb}
+                <div class="catalog-row-main">
+                    <div class="catalog-row-title">${escapeHtml(c.title)}</div>
+                    <div class="catalog-row-meta">${c.sectionCount} ta dars ${courseBadgeHtml(c).replace("course-badge", "course-badge mini").replace(/ — 1 oyga[^<]*/, "")}</div>
+                </div>
+                ${moveBtnsHtml}
+            </div>
+        </li>
+    `;
+}
+
+// O'ng panel: tanlangan kursning KATTA kartochkasi.
+function renderCourseDetail() {
+    const pane = document.getElementById("courseDetailPane");
+    if (!pane) return;
+
+    const c = allCourses.find(x => x.id === selectedCourseId);
+    if (!c) {
+        pane.innerHTML = `
+            <div class="catalog-detail-empty">
+                <div class="catalog-detail-empty-icon">📚</div>
+                <h2>Kursni tanlang</h2>
+                <p>Chap tomondagi ro'yxatdan kursni bosing — bu yerda uning darsligi, tavsifi va tugmalari ko'rinadi.</p>
+            </div>`;
+        return;
+    }
+
+    const textbookUrl = (typeof TEXTBOOK_BY_COURSE !== "undefined") ? TEXTBOOK_BY_COURSE[c.id] : null;
+    const cover = c.coverImageUrl
+        ? `<img class="catalog-detail-cover" src="${c.coverImageUrl}" alt="">`
+        : `<div class="catalog-detail-cover"></div>`;
+    const author = c.authorName
+        ? `<p class="catalog-detail-author">✍️ Muallif: ${escapeHtml(c.authorName)}</p>`
+        : "";
+    const fieldTag = c.fieldName
+        ? `<span class="catalog-detail-field">🧭 ${escapeHtml(c.fieldName)}</span>`
+        : "";
+    const textbookBtn = textbookUrl
+        ? `<a class="catalog-pdf-btn" href="${textbookUrl}" target="_blank" rel="noopener">📕 Darslik (PDF)</a>`
+        : "";
+
+    pane.innerHTML = `
+        <article class="catalog-detail-card">
+            ${cover}
+            <div class="catalog-detail-body">
+                <div class="catalog-detail-tags">${fieldTag}${courseBadgeHtml(c)}</div>
+                <h2 class="catalog-detail-title">${escapeHtml(c.title)}</h2>
+                ${author}
+                <div class="catalog-stats">
+                    <div class="catalog-stat"><b>${c.chapterCount}</b><span>mavzu</span></div>
+                    <div class="catalog-stat"><b>${c.sectionCount}</b><span>dars</span></div>
+                    <div class="catalog-stat"><b>${c.testCount}</b><span>test</span></div>
+                </div>
+                <p class="catalog-detail-desc">${escapeHtml(c.description || "Bu kurs uchun tavsif hali kiritilmagan.")}</p>
+                <div class="catalog-detail-actions">
+                    <a class="catalog-open-btn" href="/courses/${c.id}">📖 Kursni ochish</a>
+                    ${textbookBtn}
+                </div>
+            </div>
+        </article>
+    `;
+}
+
+// Qatorni "tanlangan" qiladi va o'ng kartochkani yangilaydi
+// (courseDetail.js#selectCard bilan bir xil g'oya). Qator yopiq
+// Yo'nalish ichida bo'lsa — avval Yo'nalish ochiladi.
+function selectCourseCard(courseId, { scroll = false, showDetail = false } = {}) {
     selectedCourseId = courseId;
 
     let el = document.getElementById(`course-card-${courseId}`);
     if (!el) {
         const c = allCourses.find(x => x.id === courseId);
         if (c) {
-            const key = c.fieldId != null ? String(c.fieldId) : "none";
-            if (!expandedFieldKeys.has(key)) {
-                expandedFieldKeys.add(key);
-                renderGroupedCourses();
-                el = document.getElementById(`course-card-${courseId}`);
-            }
+            expandedFieldKeys.add(c.fieldId != null ? String(c.fieldId) : "none");
+            renderGroupedCourses();
+            el = document.getElementById(`course-card-${courseId}`);
         }
+    } else {
+        document.querySelectorAll(".catalog-course-row.selected").forEach(x => x.classList.remove("selected"));
+        el.classList.add("selected");
+        renderCourseDetail();
     }
 
-    document.querySelectorAll(".course-card.selected").forEach(x => x.classList.remove("selected"));
     if (el) {
-        el.classList.add("selected");
-        el.focus({ preventScroll: !scroll });
-        if (scroll) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus({ preventScroll: true });
+        if (scroll) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+
+    // Havola yangilanadi — sahifani qayta yuklash/ulashish/"orqaga"
+    // qaytganda shu kurs yana tanlangan bo'ladi.
+    history.replaceState(null, "", `/courses?focus=${courseId}`);
+
+    // Tor ekranda (panellar ustma-ust) kartochka ro'yxat tagida qoladi —
+    // bosilganda unga o'tkazamiz.
+    if (showDetail && window.matchMedia("(max-width: 900px)").matches) {
+        document.getElementById("courseDetailPane")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 }
 
-// ←/→ va oddiy ↑/↓ — bitta Yo'nalish ICHIDA kursdan-kursga (sahifalash
-// yo'q, shu sabab ↑/↓ ham ←/→ bilan bir xil — courseDetail.js'dagi
-// "sahifalar orasida" tushunchasi bu yerda yo'q).
+// ↑/↓ (va ←/→) — bitta Yo'nalish ICHIDA kursdan-kursga.
 function moveCourseSelection(courseId, dir) {
-    const groups = getSortedFieldGroups();
+    const groups = getVisibleGroups();
     const group = groups.find(g => g.items.some(c => c.id === courseId));
     if (!group) return;
 
-    const idx = group.items.findIndex(c => c.id === courseId);
-    const newIdx = idx + dir;
+    const newIdx = group.items.findIndex(c => c.id === courseId) + dir;
     if (newIdx < 0 || newIdx >= group.items.length) return;
 
     selectCourseCard(group.items[newIdx].id, { scroll: true });
 }
 
-// Ctrl+↑ / Ctrl+↓ — Yo'nalishlar ORASIDA o'tadi (courseDetail.js#
-// moveToAdjacentChapter bilan bir xil g'oya) — bo'sh (hali kursi yo'q)
-// Yo'nalishlar avtomatik o'tkazib yuboriladi (tanlanadigan kursi yo'q).
+// Ctrl+↑ / Ctrl+↓ — Yo'nalishlar ORASIDA (bo'sh Yo'nalishlar o'tkazib yuboriladi).
 function moveToAdjacentField(courseId, dir) {
-    const groups = getSortedFieldGroups();
+    const groups = getVisibleGroups();
     const idx = groups.findIndex(g => g.items.some(c => c.id === courseId));
     if (idx === -1) return;
 
@@ -382,32 +479,23 @@ function moveToAdjacentField(courseId, dir) {
     }
     if (newIdx < 0 || newIdx >= groups.length) return;
 
-    // Guruhni ochish selectCourseCard()'ning O'ZIGA qoldiriladi — u
-    // faqat kerak bo'lsagina (hali ochilmagan bo'lsa) qo'shib, qayta
-    // chizadi. Bu yerda oldindan qo'shib qo'yish xato edi: keyin
-    // selectCourseCard "allaqachon ochiq" deb hisoblab, render()'ni
-    // UMUMAN chaqirmay qoldirardi — karta hech qachon DOM'ga chiqmasdi
-    // (haqiqiy topilgan bug, foydalanuvchi so'rovi, 2026-09-05).
     selectCourseCard(groups[newIdx].items[0].id, { scroll: true });
 }
 
 // Home/End — joriy Yo'nalishning birinchi/oxirgi kursiga.
 function moveCourseToFirst(courseId) {
-    const groups = getSortedFieldGroups();
-    const group = groups.find(g => g.items.some(c => c.id === courseId));
+    const group = getVisibleGroups().find(g => g.items.some(c => c.id === courseId));
     if (!group || group.items.length === 0) return;
     selectCourseCard(group.items[0].id, { scroll: true });
 }
 
 function moveCourseToLast(courseId) {
-    const groups = getSortedFieldGroups();
-    const group = groups.find(g => g.items.some(c => c.id === courseId));
+    const group = getVisibleGroups().find(g => g.items.some(c => c.id === courseId));
     if (!group || group.items.length === 0) return;
     selectCourseCard(group.items[group.items.length - 1].id, { scroll: true });
 }
 
-// Enter — tanlangan kartaga "kirish" (sichqon bilan bosgandagi bilan
-// bir xil xulq-atvor).
+// Enter — tanlangan kursga "kirish".
 function openSelectedCourseCard(courseId) {
     location.href = `/courses/${courseId}`;
 }
@@ -415,28 +503,16 @@ function openSelectedCourseCard(courseId) {
 function onCourseCardKeyDown(event, courseId) {
     switch (event.key) {
         case "ArrowRight":
-            event.preventDefault();
-            moveCourseSelection(courseId, 1);
-            break;
-        case "ArrowLeft":
-            event.preventDefault();
-            moveCourseSelection(courseId, -1);
-            break;
         case "ArrowDown":
             event.preventDefault();
-            if (event.ctrlKey || event.metaKey) {
-                moveToAdjacentField(courseId, 1);
-            } else {
-                moveCourseSelection(courseId, 1);
-            }
+            if (event.ctrlKey || event.metaKey) moveToAdjacentField(courseId, 1);
+            else moveCourseSelection(courseId, 1);
             break;
+        case "ArrowLeft":
         case "ArrowUp":
             event.preventDefault();
-            if (event.ctrlKey || event.metaKey) {
-                moveToAdjacentField(courseId, -1);
-            } else {
-                moveCourseSelection(courseId, -1);
-            }
+            if (event.ctrlKey || event.metaKey) moveToAdjacentField(courseId, -1);
+            else moveCourseSelection(courseId, -1);
             break;
         case "Home":
             event.preventDefault();
@@ -451,229 +527,6 @@ function onCourseCardKeyDown(event, courseId) {
             openSelectedCourseCard(courseId);
             break;
     }
-}
-
-// "⌨️" belgisi bosilganda — klaviatura-yo'riqnoma pufakchasini
-// ochadi/yopadi (courseDetail.js#toggleKbdHint bilan bir xil andoza).
-function toggleCourseKbdHint(badgeEl) {
-    const card = badgeEl.closest(".course-card");
-    if (!card) return;
-    const wasOpen = card.classList.contains("kbd-hint-open");
-    document.querySelectorAll(".course-card.kbd-hint-open").forEach(el => el.classList.remove("kbd-hint-open", "kbd-hint-flip-down"));
-    if (!wasOpen) {
-        card.classList.add("kbd-hint-open");
-        // courseDetail.js#toggleKbdHint BILAN AYNAN BIR XIL — HAQIQIY
-        // TOPILGAN BUG (foydalanuvchi so'rovi, 2026-09-12: "yo'nalish
-        // yorliqlari haliyam ko'rinmayapti") — karta sahifaning yuqori
-        // qismida bo'lsa, pufakcha OYNADAN tashqariga chiqib ketardi.
-        const rect = card.getBoundingClientRect();
-        card.classList.toggle("kbd-hint-flip-down", rect.top < 200);
-    }
-}
-
-document.addEventListener("click", (e) => {
-    if (!e.target.closest(".kbd-hint-badge")) {
-        document.querySelectorAll(".course-card.kbd-hint-open").forEach(el => el.classList.remove("kbd-hint-open", "kbd-hint-flip-down"));
-    }
-});
-
-function renderFieldBox(group, realFieldGroups) {
-    const isExpanded = expandedFieldKeys.has(group.key);
-    // courseDetail.js#renderChapterBox BILAN AYNAN BIR XIL — HAQIQIY
-    // ILDIZ SABAB (foydalanuvchi so'rovi, 2026-09-12, jonli tekshiruvda
-    // topilgan): "toggleFieldBox" ochish tarmog'ida "expandedFieldKeys.
-    // add(key)" render'dan OLDIN chaqirilardi, shu sabab "is-open"
-    // BIRINCHI render'ning O'ZIDA (element yaratilgan ONDAYOQ) qo'shilib
-    // qolardi — grid-template-rows HECH QACHON haqiqiy o'tishni
-    // boshdan kechirmasdi, "transitionend" HECH QACHON otilmasdi,
-    // "settled" HECH QACHON qo'shilmasdi ("⌨️" tooltip'i abadiy
-    // kesilib qolardi). Endi aynan HOZIR ochilayotgan Yo'nalish uchun
-    // "is-open" ATAYLAB shablonda qo'yilmaydi — faqat toggleFieldBox
-    // ichida, KEYINGI freymda JS orqali.
-    const isCurrentlyAnimatingOpen = group.key === fieldKeyBeingAnimated;
-
-    let bodyHtml = "";
-    if (isExpanded) {
-        const cardsHtml = group.items.length
-            ? `<div class="courses-grid">${group.items.map((c, idx) => renderCourseCard(c, idx, group.items.length, group.fieldId)).join("")}</div>`
-            : `<div class="courses-empty">Bu Yo'nalishda hali kurs (Bo'lim) yo'q</div>`;
-        bodyHtml = `<div class="chapter-box-body">${cardsHtml}</div>`;
-    }
-
-    // "✏️"/"🗑️" — faqat HAQIQIY Yo'nalishlarda (group.fieldId != null)
-    // VA joriy foydalanuvchi shu Yo'nalishni boshqara olsa (o'zi
-    // yaratgan yoki OWNER) ko'rsatiladi — "— Yo'nalishsiz kurslar —"
-    // psevdo-guruhida ko'rsatilmaydi (canManage — foydalanuvchi so'rovi,
-    // 2026-09-08).
-    const canManageField = CAN_CREATE_COURSE && group.fieldId != null && group.canManage !== false;
-    const renameBtn = canManageField
-        ? `<button class="chapter-rename-btn" onclick="event.stopPropagation(); renameFieldPrompt(${group.fieldId})" title="Yo'nalish nomini tahrirlash">✏️</button>`
-        : "";
-    const deleteBtn = canManageField
-        ? `<button class="chapter-rename-btn danger-btn" onclick="event.stopPropagation(); deleteFieldPrompt(${group.fieldId}, ${JSON.stringify(group.name).replace(/"/g, "&quot;")})" title="Yo'nalishni o'chirish (faqat bo'sh bo'lsa)">🗑️</button>`
-        : "";
-
-    // Global "+ Yangi kurs" tugmasi o'rniga — har bir Yo'nalish qutisining
-    // o'z ➕ tugmasi (science.js#addToGroup bilan bir xil g'oya,
-    // foydalanuvchi so'rovi, 2026-09-05). Kurs Yo'nalishi MAJBURIY bo'lgani
-    // uchun "— Yo'nalishsiz kurslar —" psevdo-guruhida ko'rsatilmaydi.
-    const addBtn = (CAN_CREATE_COURSE && group.fieldId != null)
-        ? `<button class="add-primary-btn" onclick="event.stopPropagation(); openCreateCourseForm(${group.fieldId})" title="Bu Yo'nalishga kurs qo'shish">➕</button>`
-        : "";
-
-    let moveBtns = "";
-    if (CAN_CREATE_COURSE && group.fieldId != null && realFieldGroups.length > 1) {
-        const pos = realFieldGroups.findIndex(g => g.fieldId === group.fieldId);
-        const upDisabled = pos <= 0 ? "disabled" : "";
-        const downDisabled = pos === realFieldGroups.length - 1 ? "disabled" : "";
-        moveBtns = `
-            <button class="chapter-move-btn" onclick="event.stopPropagation(); moveField(${group.fieldId}, -1)" ${upDisabled} title="Yo'nalishni yuqoriga surish">⬆</button>
-            <button class="chapter-move-btn" onclick="event.stopPropagation(); moveField(${group.fieldId}, 1)" ${downDisabled} title="Yo'nalishni pastga surish">⬇</button>
-        `;
-    }
-
-    // Karto chka ko'rinishi (foydalanuvchi so'rovi, 2026-09-12: "курс
-    // йўналишларини ҳам карточка кўринишига келтир. Йўналиш номлари
-    // сиғмай қолмасин... CSS ини чиройли қил иккаласини ҳам") —
-    // courseDetail.js#renderChapterBox BILAN AYNAN bir xil ".group-card-*"
-    // klasslari (courses.css'da umumiy) — ikkala sahifa ham bir xil
-    // ko'rinish/xatti-harakatga ega bo'lishi uchun.
-    const actionsHtml = `${addBtn}${moveBtns}${renameBtn}${deleteBtn}`;
-    const hasActions = actionsHtml.trim() !== "";
-    const isMenuOpen = !closedFieldActionKeys.has(group.key);
-
-    return `
-        <div class="group-card ${isExpanded ? "expanded" : "collapsed"}">
-            ${hasActions ? `
-            <div class="group-card-corner">
-                <button class="group-card-menu-trigger" onclick="event.stopPropagation(); toggleFieldActions('${group.key}')" title="Amallar">⋯</button>
-                <div class="group-card-menu ${isMenuOpen ? "" : "hidden"}" id="fieldActionsExtra-${group.key}">
-                    ${actionsHtml}
-                </div>
-            </div>` : ""}
-            <h3 class="group-card-title" onclick="toggleFieldBox('${group.key}')" title="${isExpanded ? "Yig'ish" : "Ochish"}">
-                <span class="group-card-chevron">▸</span>
-                <span class="group-card-name">🧭 ${escapeHtml(group.name)}</span>
-            </h3>
-            <!-- Ilgari "(bo'lim — N ta)" edi — bu NOTO'G'RI edi, chunki
-                 bu yerda sanalayotgan narsa KURS (Course), Bo'lim
-                 (CourseChapter) emas — foydalanuvchi so'rovi, 2026-09-05. -->
-            <div class="group-card-count">(kurs — ${group.items.length} ta)</div>
-            <div class="group-card-collapse ${isExpanded && !isCurrentlyAnimatingOpen ? "is-open" : ""} ${settledFieldKeys.has(group.key) ? "settled" : ""}" id="fieldCollapse-${group.key}">
-                <div class="group-card-collapse-inner">${bodyHtml}</div>
-            </div>
-        </div>
-    `;
-}
-
-// courseDetail.js#toggleChapterActions BILAN BIR XIL — default OCHIQ,
-// bu yerda faqat YOPISH closedFieldActionKeys'ga yoziladi (foydalanuvchi
-// so'rovi, 2026-09-12: "icon defaultda ochiq tursin. istasa yopib qo'yadi").
-function toggleFieldActions(key) {
-    const el = document.getElementById(`fieldActionsExtra-${key}`);
-    if (!el) return;
-    const willBeHidden = !el.classList.contains("hidden");
-    el.classList.toggle("hidden");
-    if (willBeHidden) {
-        closedFieldActionKeys.add(key);
-    } else {
-        closedFieldActionKeys.delete(key);
-    }
-}
-
-// courseDetail.js'dagi bilan AYNAN BIR XIL — HAQIQIY TOPILGAN BUG
-// (foydalanuvchi so'rovi, 2026-09-12: "Мавзуларда по умолчанию да очиқ
-// турсин actionlar") — tekshiruv ilgari ".group-card-corner" bilan
-// cheklangani sabab, Yo'nalish SARLAVHASIGA bosish (toggleFieldBox,
-// "event.stopPropagation()"siz) SINXRON qayta render qilib, YANGI
-// (default OCHIQ) popover'larni O'SHA BIR XIL bosish document'gacha
-// ko'tarilganda DARHOL yopib qo'yardi. Endi butun ".group-card" bilan.
-// HAQIQIY TOPILGAN BUG #2 (foydalanuvchi so'rovi, 2026-09-12: "action
-// bo'yicha har qanday ish qilgandan keyin hammasi yopilib qolyapti") —
-// deyarli har bir amal tasdiq uchun ".modal-overlay"/".prompt-modal-
-// overlay" (promptModal.js) ochadi — bu overlay ".group-card" ICHIDA
-// EMAS, shu sabab modaldagi "Ha"/"OK" tugmasini bosish "tashqariga
-// bosildi" deb hisoblanib, BARCHA (shu amalga aloqasi yo'q boshqalarni
-// ham) ochiq popoverlarni yopib qo'yardi.
-// HAQIQIY TOPILGAN BUG #3 (courseDetail.js'dagi bilan AYNAN BIR XIL,
-// foydalanuvchi so'rovi 2026-09-12: "kursni boshqarishdagi har qaysi
-// knopkani bosib ish qilinganda '...' yopilib qolyapti") — bu sahifadagi
-// yuqori panel (".courses-top-bar" — "➕ Yangi Yo'nalish", "🗑️
-// O'chirilganlar") ham ".group-card" ICHIDA EMAS, xuddi shu sabab bilan
-// popover'larni yopib qo'yardi.
-document.addEventListener("click", (e) => {
-    if (e.target.closest(".group-card, .modal-overlay, .prompt-modal-overlay, .courses-top-bar")) return;
-    document.querySelectorAll(".group-card-menu:not(.hidden)").forEach(el => {
-        el.classList.add("hidden");
-        closedFieldActionKeys.add(el.id.replace("fieldActionsExtra-", ""));
-    });
-});
-
-// "⬆⬇" — shu Yo'nalish ICHIDA kurs kartochkasini surish (foydalanuvchi
-// so'rovi, 2026-09-05: "bo'limlarni o'rnini almashtirish funksiyasini
-// qo'shish kerak") — faqat HAQIQIY Yo'nalishda (fieldId != null, kamida
-// 2 ta kurs bo'lganda) ko'rsatiladi, CourseFieldService/moveField bilan
-// bir xil g'oya (chapter-move-btn uslubi).
-function renderCourseCard(c, idx, total, fieldId) {
-    let moveBtnsHtml = "";
-    if (CAN_CREATE_COURSE && fieldId != null && total > 1) {
-        const upDisabled = idx === 0 ? "disabled" : "";
-        const downDisabled = idx === total - 1 ? "disabled" : "";
-        moveBtnsHtml = `
-            <div class="course-card-actions" onclick="event.stopPropagation()">
-                <button class="chapter-move-btn" onclick="moveCourse(${c.id}, -1, ${fieldId})" ${upDisabled} title="Yuqoriga">⬆</button>
-                <button class="chapter-move-btn" onclick="moveCourse(${c.id}, 1, ${fieldId})" ${downDisabled} title="Pastga">⬇</button>
-            </div>
-        `;
-    }
-
-    let badge;
-    if (!c.published) {
-        badge = `<span class="course-badge draft">Qoralama</span>`;
-    } else if (c.free) {
-        badge = `<span class="course-badge free">🆓 Bepul</span>`;
-    } else if (c.subscribed) {
-        badge = `<span class="course-badge subscribed">✅ Obuna bor</span>`;
-    } else {
-        // Narxi belgilangan bo'lsa — foydalanuvchi obuna so'rovini
-        // yuborishdan oldin qancha to'lashini ko'rib turishi uchun.
-        // c.price — 1 OYLIK narx (courseDetail.js'dagi bilan bir xil).
-        const priceText = c.price ? ` — 1 oyga ${formatPrice(c.price)} so'm` : "";
-        badge = `<span class="course-badge locked">🔒 Obuna kerak${priceText}</span>`;
-    }
-
-    const cover = c.coverImageUrl
-        ? `<img class="course-card-cover" src="${c.coverImageUrl}" alt="">`
-        : `<div class="course-card-cover"></div>`;
-
-    const isSelected = c.id === selectedCourseId;
-
-    // Sarlavha ostida "Muallif: Ism Familiya" (foydalanuvchi so'rovi,
-    // 2026-09-07: "барча курсларни тагига... Автор: курсни яратувчи исм
-    // фамилияси ёзилсин").
-    const authorHtml = c.authorName
-        ? `<p class="course-card-author">✍️ Muallif: ${escapeHtml(c.authorName)}</p>`
-        : "";
-
-    return `
-        <div class="course-card ${isSelected ? "selected" : ""}" id="course-card-${c.id}" tabindex="0"
-             onclick="selectCourseCard(${c.id}); location.href='/courses/${c.id}'"
-             oncontextmenu="event.preventDefault(); selectCourseCard(${c.id});"
-             onkeydown="onCourseCardKeyDown(event, ${c.id})">
-            <span class="kbd-hint-badge" onclick="event.stopPropagation(); toggleCourseKbdHint(this)" title="Klaviatura yorliqlari">⌨️</span>
-            ${cover}
-            <div class="course-card-body">
-                <h3 class="course-card-title">${escapeHtml(c.title)}</h3>
-                ${authorHtml}
-                <p class="course-card-desc" title="${escapeHtml(c.description || "")}" onclick="event.stopPropagation(); this.classList.toggle('expanded')">${escapeHtml(c.description || "")}</p>
-                <div class="course-card-footer">
-                    <span>${c.chapterCount} ta mavzu, ${c.sectionCount} ta dars, ${c.testCount} ta test</span>
-                    ${badge}
-                </div>
-                ${moveBtnsHtml}
-            </div>
-        </div>
-    `;
 }
 
 // "⬆⬇" bosilganda — client tomonda joy almashtirib DARHOL qayta chizadi,
