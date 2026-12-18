@@ -14,8 +14,13 @@ public interface UserActivityTotalRepository extends JpaRepository<UserActivityT
     // sodda native so'rov qulayroq (JPQL "SET x = x + :delta" avval
     // qator MAVJUD bo'lishini talab qiladi, yangi foydalanuvchi uchun
     // hech narsa yangilamay jim qolardi).
+    //
+    // Foydalanuvchi shu daqiqada o'chirilgan bo'lsa FK xatosi butun
+    // flush()'ni bekor qilmasligi uchun — faqat mavjud foydalanuvchiga
+    // yoziladi (UserCourseActivityTotalRepository#addSeconds bilan bir xil).
     @Modifying
-    @Query(value = "INSERT INTO user_activity_totals (user_id, total_seconds) VALUES (:userId, :delta) " +
-            "ON DUPLICATE KEY UPDATE total_seconds = total_seconds + :delta", nativeQuery = true)
+    @Query(value = "INSERT INTO user_activity_totals (user_id, total_seconds) " +
+            "SELECT u.id, :delta FROM users u WHERE u.id = :userId " +
+            "ON DUPLICATE KEY UPDATE total_seconds = user_activity_totals.total_seconds + :delta", nativeQuery = true)
     void addSeconds(@Param("userId") Long userId, @Param("delta") long delta);
 }
