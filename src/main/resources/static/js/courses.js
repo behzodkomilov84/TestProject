@@ -404,16 +404,16 @@ function renderCourseDetail() {
                 <div class="catalog-detail-tags">${fieldTag}${courseBadgeHtml(c)}</div>
                 <h2 class="catalog-detail-title">${escapeHtml(c.title)}</h2>
                 ${author}
+                <div class="catalog-detail-actions">
+                    <a class="catalog-open-btn" href="/courses/${c.id}">📖 Kursni ochish</a>
+                    ${textbookBtn}
+                </div>
                 <div class="catalog-stats">
                     <div class="catalog-stat"><b>${c.chapterCount}</b><span>mavzu</span></div>
                     <div class="catalog-stat"><b>${c.sectionCount}</b><span>dars</span></div>
                     <div class="catalog-stat"><b>${c.testCount}</b><span>test</span></div>
                 </div>
                 <p class="catalog-detail-desc">${escapeHtml(c.description || "Bu kurs uchun tavsif hali kiritilmagan.")}</p>
-                <div class="catalog-detail-actions">
-                    <a class="catalog-open-btn" href="/courses/${c.id}">📖 Kursni ochish</a>
-                    ${textbookBtn}
-                </div>
             </div>
         </article>
     `;
