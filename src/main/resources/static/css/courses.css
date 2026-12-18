@@ -4114,6 +4114,13 @@ body {
     min-height: 380px;
 }
 
+/* Pastda ortiqcha bo'shliq qolmasin — balandlikni courses.js#fitCatalogHeight
+   ekran balandligi va panelning haqiqiy joyiga qarab aniq hisoblaydi (CSS
+   calc() faqat zaxira). */
+.courses-container:has(.catalog-split) {
+    margin-bottom: 8px;
+}
+
 /* Katalog sahifasida sarlavha ixchamroq (joy tejash uchun). */
 .courses-container:has(.catalog-split) .courses-top-bar {
     margin-bottom: 12px;
@@ -4470,12 +4477,25 @@ body {
     overflow: hidden;
 }
 
+/* Muqova rasmi KESILMASIN (foydalanuvchi shikoyati, 2026-12-19: tepadagi
+   "KIMYO" yozuvi kesilib qolgan) — object-fit:contain, balandlik --cover-h
+   bilan cheklanadi. Rasmsiz kursda gradient joy egallaydi. */
+.catalog-split {
+    --cover-h: clamp(110px, 26vh, 250px);
+}
+
 .catalog-split .catalog-detail-cover {
     display: block;
     width: 100%;
-    height: clamp(100px, 20vh, 190px);
-    object-fit: cover;
+    height: var(--cover-h);
     background: linear-gradient(135deg, #6366f1, #8b5cf6);
+}
+
+.catalog-split img.catalog-detail-cover {
+    height: auto;
+    max-height: var(--cover-h);
+    object-fit: contain;
+    background: #eef2f7;
 }
 
 .catalog-split .catalog-detail-body {
@@ -4631,8 +4651,8 @@ body {
     .courses-container:has(.catalog-split) .courses-top-bar h1 {
         font-size: 24px;
     }
-    .catalog-split .catalog-detail-cover {
-        height: clamp(70px, 14vh, 110px);
+    .catalog-split {
+        --cover-h: clamp(70px, 16vh, 120px);
     }
     .catalog-split .catalog-detail-body {
         padding: 12px 18px 16px;
@@ -4682,8 +4702,8 @@ body {
         height: auto;
         overflow: visible;
     }
-    .catalog-split .catalog-detail-cover {
-        height: 190px;
+    .catalog-split {
+        --cover-h: 200px;
     }
     .courses-container:has(.catalog-split) .courses-top-bar h1 {
         font-size: 24px;

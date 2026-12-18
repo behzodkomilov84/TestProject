@@ -223,6 +223,26 @@ function clearCatalogFilters() {
 // mavjud bo'lsa "📕 Darslik (PDF)"). Kursga o'tish endi qatorni bosganda
 // EMAS — o'ng kartochkadagi tugma (yoki Enter) orqali.
 
+// Katalog balandligini ekranning HAQIQIY bo'sh joyiga moslaydi: panel
+// tepasidan oyna pastigacha (foydalanuvchi shikoyati, 2026-12-19: pastda
+// bo'sh joy qolyapti). Navbar balandligi, brauzer masshtabi, planshet/noutbuk
+// — hammasida to'g'ri ishlashi uchun CSS calc() o'rniga o'lchab hisoblanadi.
+// Tor ekranda (<=900px) panellar ustma-ust — balandlik CSS'ga qaytariladi.
+function fitCatalogHeight() {
+    const el = document.querySelector(".catalog-split");
+    if (!el) return;
+    if (window.matchMedia("(max-width: 900px)").matches) {
+        el.style.height = "";
+        return;
+    }
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    el.style.height = Math.max(380, window.innerHeight - top - 16) + "px";
+}
+
+window.addEventListener("resize", fitCatalogHeight);
+window.addEventListener("load", fitCatalogHeight);
+document.addEventListener("DOMContentLoaded", fitCatalogHeight);
+
 function renderGroupedCourses() {
     const list = document.getElementById("coursesGrid");
     const groups = getVisibleGroups();
@@ -252,6 +272,7 @@ function renderGroupedCourses() {
     const realFieldGroups = getSortedFieldGroups().filter(g => g.fieldId != null);
     list.innerHTML = groups.map(g => renderFieldSection(g, realFieldGroups)).join("");
     renderCourseDetail();
+    fitCatalogHeight();
 
     if (pulseId != null) {
         const row = document.getElementById(`course-card-${pulseId}`);
@@ -371,6 +392,7 @@ function renderCourseRow(c, idx, total, fieldId) {
 function renderCourseDetail() {
     const pane = document.getElementById("courseDetailPane");
     if (!pane) return;
+    pane.scrollTop = 0; // yangi kurs tanlanganda kartochka tepasidan boshlansin
 
     const c = allCourses.find(x => x.id === selectedCourseId);
     if (!c) {
